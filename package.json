@@ -1,0 +1,62 @@
+{
+  "name": "@ring0/quorum",
+  "version": "0.1.0",
+  "description": "Multi-model AI agent swarms communicating laterally over @vercel/board inside isolated, forkable microVM stacks.",
+  "homepage": "https://github.com/ring0run/quorum",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ring0run/quorum.git"
+  },
+  "type": "module",
+  "license": "Apache-2.0",
+  "files": [
+    "dist",
+    "examples",
+    "AGENTS.md",
+    "README.md",
+    "LICENSE",
+    "CONTRIBUTING.md"
+  ],
+  "keywords": [
+    "ai-agents",
+    "multi-agent",
+    "agent-swarm",
+    "vercel-board",
+    "microvm",
+    "ring0",
+    "claude-code",
+    "codex",
+    "openrouter"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "bin": {
+    "quorum": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "build": "tsc -p tsconfig.json",
+    "test": "tsc -p tsconfig.test.json && node --test .test-dist/tests/*.test.js"
+  },
+  "dependencies": {
+    "@ring0/sdk": "^0.5.0",
+    "@vercel/board": "^0.65.0",
+    "yaml": "^2.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.3"
+  }
+}

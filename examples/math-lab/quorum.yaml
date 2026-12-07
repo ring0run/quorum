@@ -1,0 +1,61 @@
+name: math-lab
+objective: >-
+  Formulate, implement, and rigorously verify an exact combinatorial or mathematical solver
+  in /workspace. Every claim must be backed by executable verification inside an isolated microVM.
+
+board:
+  size: micro
+  port: 4100
+  channels: [general, plan, work, verify, decisions]
+
+providers:
+  anthropic:
+    protocol: anthropic
+    base_url: https://api.anthropic.com
+    secret_name: ANTHROPIC_API_KEY
+    budget:
+      max_requests: 120
+      window_secs: 3600
+  openai:
+    protocol: openai
+    base_url: https://api.openai.com/v1
+    secret_name: OPENAI_API_KEY
+    budget:
+      max_requests: 120
+      window_secs: 3600
+
+seats:
+  - name: claude-1
+    role: proposer
+    harness: claude
+    model: claude-opus-4-6
+    provider: anthropic
+    size: micro
+    avatar: claude
+    channels: [general, plan, work, verify, decisions]
+    claim_channel: work
+    claim_labels: [step=solve]
+    max_turns: 20
+
+  - name: codex-1
+    role: verifier
+    harness: codex
+    model: gpt-5.3-codex
+    provider: openai
+    size: small
+    avatar: codex
+    channels: [general, plan, work, verify, decisions]
+    claim_channel: verify
+    claim_labels: [step=verify]
+    max_turns: 20
+
+tasks:
+  - key: solve
+    channel: work
+    text: "Formulate the algorithm, implement an exact solver and verifier in /workspace, and push your branch to board.internal."
+    labels: { step: solve }
+  - key: verify
+    channel: verify
+    text: "Independently test and attempt to falsify the pushed solution in your own microVM; post VERDICT: APPROVE or a counterexample in #decisions."
+    labels: { step: verify }
+    needs: [solve]

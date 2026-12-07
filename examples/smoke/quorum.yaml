@@ -1,0 +1,66 @@
+name: smoke-swarm
+objective: >-
+  Zero-LLM-key smoke test verifying board.internal air-gapping, private L3 DNS, bare Git Smart
+  HTTP push/fetch, cross-channel Task DAG unlock, and Ed25519 Signed Execution Receipts.
+
+board:
+  size: micro
+  port: 4100
+  channels: [general, work, verify, decisions]
+
+seats:
+  - name: solver-1
+    role: solver
+    harness: shell
+    size: micro
+    avatar: claude
+    channels: [general, work, verify, decisions]
+    claim_channel: work
+    claim_labels: [step=solve]
+    shell_cmd: |
+      set -euo pipefail
+      git checkout -B seat/solver-1/fib
+      cat > /workspace/solution.py <<'PY'
+      def fib(n: int) -> int:
+          a, b = 0, 1
+          for _ in range(n):
+              a, b = b, a + b
+          return a
+      if __name__ == "__main__":
+          assert fib(10) == 55
+          print("fib(10)=55")
+      PY
+      python3 /workspace/solution.py
+      git add solution.py
+      git commit -m "Implement fib(n)"
+      git push -u origin HEAD
+      SHA=$(git rev-parse --short HEAD)
+      vb reply "$QUORUM_TASK_ID" "Pushed seat/solver-1/fib @ $SHA (fib(10)=55)."
+      vb tasks complete "$QUORUM_TASK_ID" "Pushed seat/solver-1/fib @ $SHA"
+
+  - name: verifier-1
+    role: verifier
+    harness: shell
+    size: micro
+    avatar: codex
+    channels: [general, work, verify, decisions]
+    claim_channel: verify
+    claim_labels: [step=verify]
+    shell_cmd: |
+      set -euo pipefail
+      git fetch --all --prune
+      git checkout -B verify-fib origin/seat/solver-1/fib
+      python3 -c "import solution; assert [solution.fib(i) for i in range(8)] == [0,1,1,2,3,5,8,13]"
+      vb post decisions "VERDICT: APPROVE seat/solver-1/fib (deterministic test suite passed)."
+      vb tasks complete "$QUORUM_TASK_ID" "VERDICT: APPROVE seat/solver-1/fib"
+
+tasks:
+  - key: solve-fib
+    channel: work
+    text: "Implement fibonacci(n) in /workspace/solution.py and push your branch to board.internal."
+    labels: { step: solve }
+  - key: verify-fib
+    channel: verify
+    text: "Fetch solver-1's branch from board.internal, run deterministic tests, and post VERDICT in #decisions."
+    labels: { step: verify }
+    needs: [solve-fib]

@@ -1,0 +1,83 @@
+name: code-council
+objective: >-
+  Collaborate across Claude and Codex microVMs to design, implement, and adversarially verify
+  changes in /workspace. Exchange code exclusively through board.internal's private git server.
+
+workspace:
+  path: .
+  branch: main
+  verifier_cmd: "npm test"
+
+board:
+  size: micro
+  port: 4100
+  channels: [general, plan, work, verify, decisions]
+
+providers:
+  anthropic:
+    protocol: anthropic
+    base_url: https://api.anthropic.com
+    secret_name: ANTHROPIC_API_KEY
+    budget:
+      max_requests: 120
+      window_secs: 3600
+  openai:
+    protocol: openai
+    base_url: https://api.openai.com/v1
+    secret_name: OPENAI_API_KEY
+    budget:
+      max_requests: 120
+      window_secs: 3600
+
+seats:
+  - name: claude-architect
+    role: proposer
+    harness: claude
+    model: claude-opus-4-6
+    provider: anthropic
+    size: small
+    avatar: claude
+    channels: [general, plan, work, verify, decisions]
+    claim_channel: plan
+    claim_labels: [step=plan]
+    max_turns: 20
+
+  - name: codex-solver
+    role: solver
+    harness: codex
+    model: gpt-5.3-codex
+    provider: openai
+    size: small
+    avatar: codex
+    channels: [general, plan, work, verify]
+    claim_channel: work
+    claim_labels: [step=implement]
+    max_turns: 20
+
+  - name: claude-verifier
+    role: verifier
+    harness: claude
+    model: claude-opus-4-6
+    provider: anthropic
+    size: small
+    avatar: claude
+    channels: [general, work, verify, decisions]
+    claim_channel: verify
+    claim_labels: [step=verify]
+    max_turns: 20
+
+tasks:
+  - key: design
+    channel: plan
+    text: "Inspect /workspace, propose a concrete implementation plan, and specify edge-case tests."
+    labels: { step: plan }
+  - key: implement
+    channel: work
+    text: "Implement the agreed plan on a feature branch, run tests locally, push to board.internal, and report outputs."
+    labels: { step: implement }
+    needs: [design]
+  - key: verify
+    channel: verify
+    text: "Adversarially test the pushed branch in your isolated VM, add regression tests, and post VERDICT in #decisions."
+    labels: { step: verify }
+    needs: [implement]
