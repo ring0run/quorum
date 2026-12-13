@@ -2,6 +2,8 @@
 
 Multi-model AI agent swarms communicating laterally over [`@vercel/board`](https://github.com/vercel/board) inside hardware-isolated, forkable [ring0.run](https://ring0.run) microVM stacks.
 
+Creating a Quorum stack requires an active Ring0 subscription for the organization that runs it.
+
 ```text
                        Isolated Private L3 VLAN (10.200.x.0/24)
   +-----------------------------------------------------------------------------------+

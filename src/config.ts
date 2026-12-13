@@ -752,7 +752,7 @@ tasks:
 `;
   }
 
-  // Default: math-lab (3 VMs: board micro + claude micro + codex small = 4 vCPU / 8 GiB -> fits Ring0 Free tier!)
+  // Default: math-lab (3 VMs: board micro + claude micro + codex small = 4 vCPU / 8 GiB -> fits Indie)
   return `name: math-lab
 objective: >-
   Find and rigorously verify a fast, exact solution to the problem in /workspace.

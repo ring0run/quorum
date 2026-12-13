@@ -115,7 +115,7 @@ seats:
     assert.match(summary.text, /score=70/);
   });
 
-  it("math-lab default template fits inside Ring0 Free tier (3 VMs, 4 vCPU, 8 GiB)", () => {
+  it("math-lab default template fits inside Indie (3 VMs, 4 vCPU, 8 GiB)", () => {
     const cfg = parseQuorumConfigText(renderTemplateYaml("math-lab"));
     const vcpus: Record<string, number> = { micro: 1, small: 2, default: 4, large: 8, xlarge: 16 };
     const totalVms = 1 + cfg.seats.length;
