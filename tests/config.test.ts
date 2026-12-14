@@ -201,7 +201,7 @@ seats:
       cfg.seats[0],
       cfg.seats.map((s) => s.name),
     );
-    assert.match(prompt, /@codex-1/);
+    assert.match(prompt, /@math-lab\/codex-1/);
     assert.match(prompt, /VERDICT: APPROVE/);
 
     const claudeInv = buildHarnessInvocation({ harness: "claude", model: "opus" }, "hello");

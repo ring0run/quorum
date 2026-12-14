@@ -1,4 +1,5 @@
 import type { QuorumConfig, SeatConfig } from "../config.js";
+import { piHttp2Extension } from "./pi.js";
 import { buildSeatSystemPrompt } from "./prompts.js";
 
 export interface SeatAgentRuntimeConfig {
@@ -8,6 +9,7 @@ export interface SeatAgentRuntimeConfig {
   harness: SeatConfig["harness"];
   model?: string;
   piProvider?: string;
+  piBaseUrl?: string;
   boardUrl: string;
   gitUrl: string;
   boardToken: string;
@@ -37,6 +39,7 @@ export function buildSeatRuntimeConfig(
     harness: seat.harness,
     model: seat.model,
     piProvider: seat.harness === "pi" && prov ? prov.protocol : undefined,
+    piBaseUrl: seat.harness === "pi" ? prov?.base_url : undefined,
     boardUrl: `http://board.internal:${port}/api/board`,
     gitUrl: `http://board.internal:${port}/git/workspace.git`,
     boardToken,
@@ -85,6 +88,21 @@ const baseEnv = {
   QUORUM_SWARM: cfg.swarmName,
   QUORUM_GIT_URL: cfg.gitUrl,
 };
+
+// Pi resolves built-in model endpoints from models.json, even with OPENAI_BASE_URL set.
+if (cfg.harness === "pi" && cfg.piProvider && cfg.piBaseUrl) {
+  const http2 = baseEnv.QUORUM_PI_HTTP2 === "1";
+  const agentDir = path.resolve(stateDir, http2 ? "pi-http2" : "pi");
+  fs.mkdirSync(agentDir, { recursive: true, mode: 0o700 });
+  const providers = { [cfg.piProvider]: { baseUrl: cfg.piBaseUrl } };
+  fs.writeFileSync(path.join(agentDir, "models.json"), JSON.stringify({ providers }), { mode: 0o600 });
+  if (http2) {
+    const extensions = path.join(agentDir, "extensions");
+    fs.mkdirSync(extensions, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(extensions, "gateway.js"), ${JSON.stringify(piHttp2Extension)}, { mode: 0o600 });
+  }
+  baseEnv.PI_CODING_AGENT_DIR = agentDir;
+}
 
 function log(event, fields = {}) {
   const line = JSON.stringify({ ts: new Date().toISOString(), seat: cfg.seatName, event, ...fields });
@@ -330,10 +348,8 @@ function parseBoardEventJson(raw) {
   }
 }
 
-async function runMentionTurn(eventJson) {
-  const parsed = parseBoardEventJson(eventJson);
-  if (!parsed) return false;
-  const msg = parsed?.message || parsed;
+async function runMentionTurn(msg) {
+  if (!msg) return false;
   const authorHandle = String(msg?.by?.profile || msg?.author?.name || msg?.author?.handle || "").toLowerCase();
   if (authorHandle === cfg.seatName.toLowerCase()) {
     return false; // Never self-trigger on our own posts.
@@ -349,7 +365,7 @@ async function runMentionTurn(eventJson) {
     cfg.systemPrompt,
     "",
     "## You Were Mentioned in Thread #" + threadId,
-    threadRes.code === 0 ? threadRes.stdout.slice(0, 12000) : eventJson,
+    threadRes.code === 0 ? threadRes.stdout.slice(0, 12000) : JSON.stringify(msg),
     "",
     "Inspect the message carefully. Only reply if you have substantive evidence, code, verification output, or a concrete answer. Reply directly in thread " + threadId + " using \`vb reply " + threadId + " ...\`.",
   ].join("\\n");
@@ -434,20 +450,24 @@ async function main() {
       continue;
     }
 
-    // 3. For LLM seats, block on @<seatName> mentions across the board (zero LLM tokens burned while idle).
-    const waitArgs = ["wait", "--mentions", "@" + cfg.seatName, "--timeout", "20s", "--json"];
+    // Let Board match the authenticated profile, including its resolved actor ID.
+    const waitArgs = ["wait", "--mentions", "--timeout", "20s", "--json"];
     if (lastSeenId) waitArgs.push("--after", lastSeenId);
     const waitRes = await vb(waitArgs, 30000);
     if (waitRes.code === 0 && waitRes.stdout.trim()) {
       const ev = parseBoardEventJson(waitRes.stdout);
       const evId = String(ev?.event?.cursor || ev?.message?.id || ev?.id || "");
-      if (evId && evId !== lastSeenId) {
-        lastSeenId = evId;
-        fs.writeFileSync(cursorFile, lastSeenId);
-      } else if (!evId) {
+      if (!evId || evId === lastSeenId) {
+        log("mention_cursor_stalled", { cursor: lastSeenId });
         await sleep(2000);
+        continue;
       }
-      const ran = await runMentionTurn(waitRes.stdout);
+      lastSeenId = evId;
+      fs.writeFileSync(cursorFile, lastSeenId);
+      // Board includes the original mention on task lifecycle events. Advance
+      // the cursor above, but spend a turn only on the actual post or reply.
+      if (ev?.event?.type?.startsWith("task.")) continue;
+      const ran = await runMentionTurn(ev?.event?.message ?? ev?.message ?? ev);
       if (ran) {
         turns += 1;
         if (cfg.minTurnIntervalSecs > 0) await sleep(cfg.minTurnIntervalSecs * 1000);
