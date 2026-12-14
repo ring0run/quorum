@@ -385,18 +385,15 @@ async function runMentionTurn(msg) {
   });
   log("mention_turn_done", { threadId, code: execRes.code, timedOut: execRes.timedOut });
   if (execRes.code === 0 && execRes.stdout.trim()) {
-    // Only auto-reply if the agent hasn't already replied in the last 30s.
+    // A peer may have replied after us. Only count replies added during this turn.
+    const before = parseBoardEventJson(threadRes.stdout)?.replies;
     const after = await vb(["read", threadId, "--json"], 15000);
-    let alreadyReplied = false;
-    if (after.code === 0) {
-      try {
-        const d = JSON.parse(after.stdout);
-        const replies = Array.isArray(d?.replies) ? d.replies : [];
-        const last = replies[replies.length - 1];
-        const lastWho = String(last?.by?.profile || last?.author?.name || last?.author?.handle || "").toLowerCase();
-        if (lastWho === cfg.seatName.toLowerCase()) alreadyReplied = true;
-      } catch {}
-    }
+    const replies = parseBoardEventJson(after.stdout)?.replies ?? [];
+    const previous = new Set((before ?? []).map(r => r.id));
+    const added = before ? replies.filter(r => !previous.has(r.id)) : replies.slice(-1);
+    const alreadyReplied = added.some(r =>
+      String(r.by?.profile || r.author?.name || r.author?.handle || "").toLowerCase() === cfg.seatName.toLowerCase()
+    );
     if (!alreadyReplied) {
       await vb(["reply", threadId, "--", truncateSummary(execRes.stdout, 1600)], 20000);
     }

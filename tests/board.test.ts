@@ -63,7 +63,14 @@ case "$QUORUM_SEAT" in
       echo revised
     else
       echo yes > returned
-      echo "draft @lab/build"
+      vb reply "$QUORUM_THREAD_ID" "draft @lab/build" >/dev/null
+      # A peer posts before the lead harness exits. Its stdout is a duplicate.
+      while :; do
+        case "$(vb read "$QUORUM_THREAD_ID" --json)" in
+          *implementation*) break ;;
+        esac
+      done
+      echo "duplicate draft"
     fi ;;
   build) echo "implementation @lab/test" ;;
   review) echo "revise @lab/lead" ;;
