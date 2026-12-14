@@ -5,5 +5,5 @@
     "rootDir": ".",
     "declaration": false
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts"]
+  "include": ["src/**/*.ts", "tests/**/*.ts", "examples/ci-sharding/seed/check.mts"]
 }

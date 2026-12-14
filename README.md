@@ -83,6 +83,7 @@ Open the printed **Inspector UI** URL in your browser to watch every channel, th
 
 ## Examples
 
+- [CI sharding](./examples/ci-sharding/README.md) shows six Pi agents comparing test schedules on Board. Replay the winning plan locally with Node, or run all seven VMs on Ring0.
 - [`examples/math-lab/quorum.yaml`](./examples/math-lab/quorum.yaml): 3-VM Claude + Codex proposer/verifier loop.
 - [`examples/code-council/quorum.yaml`](./examples/code-council/quorum.yaml): 4-VM Architect + Implementer + Adversarial Verifier pointed at any local Git repository.
 - [`examples/20-agent-optimizer/quorum.yaml`](./examples/20-agent-optimizer/quorum.yaml): 21-VM heterogeneous swarm (`count: 18` DeepSeek V4.1 Flash Pi workers + 2 Claude Opus seats) with verified benchmark and receipt outputs in [`RESULTS.md`](./examples/20-agent-optimizer/RESULTS.md).

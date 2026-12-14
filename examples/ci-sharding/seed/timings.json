@@ -1,0 +1,21 @@
+{
+  "runners": 4,
+  "setup": { "postgres": 30, "browser": 20, "api": 10, "none": 0 },
+  "suites": [
+    { "name": "orders",    "seconds": 42, "fixture": "postgres" },
+    { "name": "billing",   "seconds": 32, "fixture": "postgres" },
+    { "name": "migrations","seconds": 16, "fixture": "postgres" },
+    { "name": "checkout",  "seconds": 48, "fixture": "browser" },
+    { "name": "login",     "seconds": 23, "fixture": "browser" },
+    { "name": "settings",  "seconds": 19, "fixture": "browser" },
+    { "name": "search",    "seconds": 44, "fixture": "api" },
+    { "name": "uploads",   "seconds": 29, "fixture": "api" },
+    { "name": "webhooks",  "seconds": 19, "fixture": "api" },
+    { "name": "parser",    "seconds": 37, "fixture": "none" },
+    { "name": "compiler",  "seconds": 33, "fixture": "none" },
+    { "name": "renderer",  "seconds": 28, "fixture": "none" },
+    { "name": "formats",   "seconds": 22, "fixture": "none" },
+    { "name": "dates",     "seconds": 18, "fixture": "none" },
+    { "name": "lint",      "seconds": 10, "fixture": "none" }
+  ]
+}

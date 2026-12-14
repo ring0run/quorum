@@ -1,0 +1,6 @@
+[
+  ["orders", "billing", "migrations"],
+  ["checkout", "login", "settings", "lint"],
+  ["search", "uploads", "webhooks", "dates"],
+  ["parser", "compiler", "renderer", "formats"]
+]

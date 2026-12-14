@@ -226,7 +226,7 @@ seats:
       .filter((d) => d.isDirectory())
       .map((d) => d.name)
       .sort();
-    assert.deepEqual(dirs, ["20-agent-optimizer", "code-council", "math-lab", "smoke"]);
+    assert.deepEqual(dirs, ["20-agent-optimizer", "ci-sharding", "code-council", "math-lab", "smoke"]);
     for (const dir of dirs) {
       const yamlPath = path.join(examplesDir, dir, "quorum.yaml");
       const cfg = parseQuorumConfigText(fs.readFileSync(yamlPath, "utf8"), path.dirname(yamlPath));
