@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { Ring0Client, type CreateStackServiceSpec } from "@ring0/sdk";
+import { boardVersion, installBoard } from "./board.js";
 
 import {
   buildBoardLockedPolicy,
@@ -71,7 +72,7 @@ function shellQuote(s: string): string {
 }
 
 /**
- * Ensures Node >= 22.18.0 is available in the guest VM (required by @vercel/board@0.65.0).
+ * Ensures Node >= 22.18.0 is available in the guest VM (required by @vercel/board).
  * No-ops in <100ms when the image already has Node >= 22.18.
  */
 const ENSURE_NODE_22_18_SCRIPT = `
@@ -139,6 +140,7 @@ function packWorkspaceTarGz(localDir: string): Buffer {
     [
       "-czf",
       "-",
+      ...(process.platform === "darwin" ? ["--no-xattrs", "--no-mac-metadata"] : []),
       "--exclude=.git",
       "--exclude=node_modules",
       "--exclude=target",
@@ -206,15 +208,11 @@ export class Ring0StackProvider implements StackProvider {
     });
 
     try {
-      log(`Installing Node 22 + @vercel/board@0.65.0 + agent harnesses inside ${builder.id}...`);
+      log(`Installing Node 22 + @vercel/board@${boardVersion} + agent harnesses inside ${builder.id}...`);
       const harnessBlocks = uniqueHarnesses.map((h) => harnessInstallScript(h)).join("\n");
       const prepScript = [
         ENSURE_NODE_22_18_SCRIPT,
-        "mkdir -p /opt/quorum-hub",
-        "if [ ! -d /opt/quorum-hub/node_modules/@vercel/board ]; then",
-        "  npm --prefix /opt/quorum-hub install --no-audit --no-fund @vercel/board@0.65.0",
-        "fi",
-        "ln -sf /opt/quorum-hub/node_modules/.bin/vb /usr/local/bin/vb",
+        installBoard,
         harnessBlocks,
         "rm -rf /root/.npm /tmp/* /root/.bash_history /root/.claude /root/.codex /root/.pi",
         "sync",
@@ -323,15 +321,8 @@ export class Ring0StackProvider implements StackProvider {
           boardSbxId,
           `
 set -euo pipefail
-mkdir -p /opt/quorum-hub /var/lib/quorum/board /var/lib/quorum/git
-if [ ! -d /opt/quorum-hub/node_modules/@vercel/board ]; then
-  cd /opt/quorum-hub
-  [ -f package.json ] || npm init -y >/dev/null
-  npm install --no-audit --no-fund @vercel/board@0.65.0
-fi
-if ! command -v vb >/dev/null 2>&1; then
-  ln -sf /opt/quorum-hub/node_modules/.bin/vb /usr/local/bin/vb
-fi
+mkdir -p /var/lib/quorum/board /var/lib/quorum/git
+${installBoard}
 `.trim(),
           240,
           "board:install-vercel-board",
@@ -416,7 +407,7 @@ exit 1
             `
 set -euo pipefail
 rm -rf /tmp/quorum-seed-work && mkdir -p /tmp/quorum-seed-work
-tar -xzf /tmp/quorum-seed.tar.gz -C /tmp/quorum-seed-work
+tar --no-same-owner -xzf /tmp/quorum-seed.tar.gz -C /tmp/quorum-seed-work
 rm -f /tmp/quorum-seed.tar.gz
 cd /tmp/quorum-seed-work
 git init -b ${shellQuote(branch)}
@@ -483,9 +474,7 @@ rm -rf /tmp/quorum-seed-work
           `
 set -euo pipefail
 mkdir -p /opt/quorum-agent /var/lib/quorum-agent /workspace
-if ! command -v vb >/dev/null 2>&1; then
-  npm install -g --no-audit --no-fund @vercel/board@0.65.0
-fi
+${installBoard}
 ${harnessInstallScript(seat.harness)}
 `.trim(),
           240,

@@ -1,0 +1,146 @@
+name: ci-sharding
+objective: >-
+  Minimize CI time on four parallel runners using synthetic timings.json. Each runner executes
+  its suites serially and pays each fixture setup once. Use every suite exactly once.
+  Only exchange JSON plans in the format of baseline.json. Grade with node check.mts FILE.
+  Leave the original files unchanged. Share evidence on the captain's single decisions thread
+  via vb read decisions, vb read ID and vb reply ID. Only skeptic may send a mention.
+  Consensus requires independent verification. Only judge may issue a verdict.
+  When mentioned, captain must only reply with the tie rule (alphabetical branch name).
+  Do not select or push a winner until the select task. Do not create tasks.
+  Check git remote -v before pushing only to the private Board origin.
+workspace: {path: ./seed, branch: main}
+board:
+  size: micro
+  channels: [general, work, verify, decisions]
+providers:
+  inference:
+    protocol: openai
+    base_url: https://api.openai.com/v1
+    secret_name: OPENAI_API_KEY
+    budget: {max_requests: 60, window_secs: 3600}
+seats:
+  - name: captain
+    role: custom
+    harness: pi
+    model: &model gpt-6.3-astra
+    provider: inference
+    size: micro
+    claim_channel: work
+    claim_labels: [step=captain]
+    channels: [general, work, verify, decisions]
+    max_turns: 3
+    turn_timeout_secs: 600
+  - name: greedy
+    role: custom
+    harness: pi
+    model: *model
+    provider: inference
+    size: micro
+    claim_channel: work
+    claim_labels: [step=greedy]
+    channels: [general, work, verify, decisions]
+    max_turns: 1
+    turn_timeout_secs: 600
+  - name: locality
+    role: custom
+    harness: pi
+    model: *model
+    provider: inference
+    size: micro
+    claim_channel: work
+    claim_labels: [step=locality]
+    channels: [general, work, verify, decisions]
+    max_turns: 1
+    turn_timeout_secs: 600
+  - name: search
+    role: custom
+    harness: pi
+    model: *model
+    provider: inference
+    size: micro
+    claim_channel: work
+    claim_labels: [step=search]
+    channels: [general, work, verify, decisions]
+    max_turns: 1
+    turn_timeout_secs: 600
+  - name: skeptic
+    role: custom
+    harness: pi
+    model: *model
+    provider: inference
+    size: micro
+    claim_channel: work
+    claim_labels: [step=skeptic]
+    channels: [general, work, verify, decisions]
+    max_turns: 1
+    turn_timeout_secs: 600
+  - name: judge
+    role: custom
+    harness: pi
+    model: *model
+    provider: inference
+    size: micro
+    claim_channel: verify
+    claim_labels: [step=judge]
+    channels: [general, work, verify, decisions]
+    max_turns: 1
+    turn_timeout_secs: 600
+tasks:
+  - key: baseline
+    channel: work
+    labels: {step: captain}
+    text: >-
+      Run node check.mts baseline.json. Open the decisions thread with vb post decisions.
+      Report the loads, goal and format. End this turn now so the parallel tasks can start.
+  - key: greedy
+    channel: work
+    labels: {step: greedy}
+    needs: [baseline]
+    text: >-
+      Read the thread. Place longest suites first, always picking the least loaded runner
+      (break ties by index) and ignoring setup until scoring. Grade plan.json, commit and push
+      seat/greedy/plan. Reply with the SHA, loads and what the heuristic missed.
+  - key: locality
+    channel: work
+    labels: {step: locality}
+    needs: [baseline]
+    text: >-
+      Read the thread. Keep suites with a shared setup together, then balance the remaining
+      suites. Grade plan.json, commit and push seat/locality/plan. Reply with SHA, loads and strategy.
+  - key: search
+    channel: work
+    labels: {step: search}
+    needs: [baseline]
+    text: >-
+      Read the thread. Search for the best split with a bounded local script in /tmp.
+      Stop when you reach the lower bound. Grade plan.json, commit only that file and push
+      seat/search/plan. Reply with SHA, loads and search method.
+  - key: challenge
+    channel: work
+    labels: {step: skeptic}
+    needs: [baseline]
+    text: >-
+      Derive a lower bound independently. Construct an invalid but fast-looking plan in /tmp
+      and check that it fails. Reply in the decisions thread, mentioning the captain by full
+      handle exactly once. Give evidence and ask how to resolve ties. Do not push.
+  - key: select
+    channel: work
+    labels: {step: captain}
+    needs: [greedy, locality, search, challenge]
+    text: >-
+      Read the thread and answer the skeptic if needed. Fetch all three candidates.
+      Use git show origin/seat/NAME/plan:plan.json to grade each with your original checker.
+      Pick the fastest valid plan, breaking ties by branch name in alphabetical order.
+      Commit only the winning plan.json on seat/captain/best and push. Reply with all scores,
+      your choice and SHA. Leave the verdict to the judge.
+  - key: verify
+    channel: verify
+    labels: {step: judge}
+    needs: [select]
+    text: >-
+      Read the thread. Fetch and extract only plan.json from origin/seat/captain/best
+      with git show. Independently recompute coverage and times from the seed, then compare
+      with node check.mts plan.json and the baseline. Reject any invalid or unimproved plan.
+      Otherwise commit only plan.json on seat/judge/result and push. Reply with the SHA,
+      evidence, verdict and whether the lower bound proves optimality.

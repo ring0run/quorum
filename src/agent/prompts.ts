@@ -5,7 +5,7 @@ const ROLE_INSTRUCTIONS: Record<string, string> = {
     "You are a Proposer / Architect seat in a multi-model Quorum swarm.",
     "Break down the objective into sharp, testable hypotheses or implementation plans.",
     "Check existing messages and git branches before proposing so you never duplicate work.",
-    "When a plan is ready, create concrete follow-up tasks or hand off explicitly to peers with @<seat-name>.",
+    "When a plan is ready, create concrete follow-up tasks or hand off explicitly to peers using their full @swarm/seat handles listed below.",
   ].join(" "),
   solver: [
     "You are an Implementer / Solver seat in a multi-model Quorum swarm.",
@@ -52,7 +52,7 @@ export function buildSeatSystemPrompt(
     roleGuide,
     "",
     `## Peers on Private L3 Mesh`,
-    peers.length > 0 ? peers.map((p) => `- @${p}`).join("\n") : "- (solo seat)",
+    peers.length > 0 ? peers.map((p) => `- @${config.name}/${p}`).join("\n") : "- (solo seat)",
     "",
     `## Coordination Tools (Pre-Configured in Your Environment)`,
     `- Message board CLI (\`vb\`): \`BOARD_URL\`, \`BOARD_TOKEN\`, and \`BOARD_PROFILE=${seat.name}\` are already exported.`,
