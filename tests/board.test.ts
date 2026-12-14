@@ -142,3 +142,56 @@ console.log("counterexample @lab/review");
     await Promise.allSettled(workers);
   }
 });
+
+it("accepts Markdown task results and retries a failed completion without rerunning the harness", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "quorum-task-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const hub = await startQuorumHub({
+    swarmName: "lab", host: "127.0.0.1", port: 0, dataDir: dir, enableGit: false,
+    channels: ["general", "work", "decisions"],
+    seats: [
+      { name: "human", role: "custom", avatar: "codex", token: "token-human", isAdmin: true },
+      { name: "solver", role: "solver", avatar: "codex", token: "token-solver" },
+    ],
+  });
+  t.after(() => hub.close());
+  const env = {
+    HOME: dir, PATH: path.dirname(vb) + path.delimiter + process.env.PATH,
+    BOARD_URL: hub.boardUrl, BOARD_TOKEN: "token-human", BOARD_PROFILE: "human",
+  };
+  const send = async (...args: string[]) => (await exec(vb, args, { env, cwd: dir })).stdout.trim();
+  const id = await send("tasks", "create", "work", "Compare plans");
+  fs.mkdirSync(path.join(dir, "repo/.git"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "agent.mjs"), renderAgentDaemonScript()
+    .replace('"/var/lib/quorum-agent"', '"./state"')
+    .replace('"/workspace"', '"./repo"'));
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({
+    swarmName: "lab", seatName: "solver", role: "solver", harness: "shell",
+    gitUrl: hub.gitUrl, boardUrl: hub.boardUrl, boardToken: "token-solver",
+    shellCmd: "echo '- measured 120 seconds'", maxTurns: 1, turnTimeoutSecs: 10,
+  }));
+  await exec(process.execPath, ["agent.mjs", "config.json"], { cwd: dir, env, timeout: 20000 });
+  const thread = JSON.parse(await send("read", id, "--json"));
+  assert.equal(thread.message.task.state, "completed");
+  assert.equal(thread.message.task.result, "- measured 120 seconds");
+  assert.equal(thread.replies[0].text, "- measured 120 seconds");
+
+  // Drop one completion before it reaches Board. The retry should settle the
+  // existing claim without another model turn or a duplicate reply.
+  const next = await send("tasks", "create", "work", "Verify plan");
+  fs.writeFileSync(path.join(dir, "vb"), `#!/bin/sh
+if [ "$1 $2" = "tasks complete" ] && [ ! -f dropped ]; then
+  echo yes > dropped
+  exit 1
+fi
+exec "$REAL_VB" "$@"
+`, { mode: 0o755 });
+  const { stdout } = await exec(process.execPath, ["agent.mjs", "config.json"], {
+    cwd: dir, timeout: 20000, env: { ...env, PATH: dir + path.delimiter + env.PATH, REAL_VB: vb },
+  });
+  const retried = JSON.parse(await send("read", next, "--json"));
+  assert.equal(retried.message.task.state, "completed");
+  assert.equal(retried.replies.length, 1);
+  assert.match(stdout, /task_settlement_retry/);
+  assert.equal(stdout.match(/task_turn_start/g)?.length, 1);
+});

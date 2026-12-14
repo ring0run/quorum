@@ -304,31 +304,37 @@ async function runTaskTurn(taskId) {
   const elapsedMs = Date.now() - started;
   log("task_turn_done", { taskId, code: execRes.code, timedOut: execRes.timedOut, elapsedMs });
 
-  // Check if the harness already settled the task itself.
-  const afterRes = await vb(["read", taskId, "--json"], 15000);
-  let settled = false;
-  if (afterRes.code === 0) {
-    try {
-      const data = JSON.parse(afterRes.stdout);
-      const state = data?.message?.task?.state || data?.task?.task?.state || data?.task?.state;
-      if (state && state !== "claimed") settled = true;
-    } catch {}
-  }
-
-  if (!settled) {
-    const summary = truncateSummary(execRes.stdout || execRes.stderr || ("exited " + execRes.code));
-    if (execRes.code === 0 && !execRes.timedOut) {
-      if (summary) {
-        await vb(["reply", taskId, summary], 20000);
+  if (!(await isTaskSettled(taskId))) {
+    const ok = execRes.code === 0 && !execRes.timedOut;
+    const output = execRes.stdout || execRes.stderr || ("exited " + execRes.code);
+    const reason = execRes.timedOut ? "turn timed out after " + cfg.turnTimeoutSecs + "s" : "harness exited " + execRes.code;
+    const summary = ok ? truncateSummary(output) : "Failed (" + reason + "):\\n" + tailSummary(execRes.stderr || output);
+    // A model can start its answer with a Markdown list or a CLI flag.
+    const reply = await vb(["reply", taskId, "--", summary], 20000);
+    if (reply.code !== 0) log("task_reply_error", { taskId, code: reply.code });
+    const action = ok ? "complete" : "fail";
+    const result = ok ? truncateSummary(summary || "completed", 240) : reason;
+    const res = await vb(["tasks", action, taskId, "--", result], 20000);
+    if (res.code !== 0 && !(await isTaskSettled(taskId))) {
+      log("task_settlement_retry", { taskId, action, code: res.code });
+      const retry = await vb(["tasks", action, taskId, ok ? "completed" : reason], 20000);
+      if (retry.code !== 0 && !(await isTaskSettled(taskId))) {
+        throw new Error("Board could not " + action + " task #" + taskId + " (exit " + retry.code + ")");
       }
-      await vb(["tasks", "complete", taskId, truncateSummary(summary || "completed", 240)], 20000);
-    } else {
-      const reason = execRes.timedOut
-        ? "turn timed out after " + cfg.turnTimeoutSecs + "s"
-        : "harness exited " + execRes.code;
-      await vb(["reply", taskId, "Failed (" + reason + "):\\n" + tailSummary(execRes.stderr || execRes.stdout, 1200)], 20000);
-      await vb(["tasks", "fail", taskId, reason], 20000);
     }
+  }
+}
+
+// The harness may have settled the task itself, or a response may have been lost.
+async function isTaskSettled(taskId) {
+  const res = await vb(["read", taskId, "--json"], 15000);
+  if (res.code !== 0) return false;
+  try {
+    const data = JSON.parse(res.stdout);
+    const state = data?.message?.task?.state || data?.task?.task?.state || data?.task?.state;
+    return Boolean(state && state !== "claimed");
+  } catch {
+    return false;
   }
 }
 
@@ -392,7 +398,7 @@ async function runMentionTurn(msg) {
       } catch {}
     }
     if (!alreadyReplied) {
-      await vb(["reply", threadId, truncateSummary(execRes.stdout, 1600)], 20000);
+      await vb(["reply", threadId, "--", truncateSummary(execRes.stdout, 1600)], 20000);
     }
   }
   return true;
